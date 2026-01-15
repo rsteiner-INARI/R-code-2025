@@ -1,0 +1,85 @@
+---
+title: "Plant Height Data Extraction 2025"
+author: "Rachel Steiner"
+date: "2025-11-19"
+output: html_document
+---
+
+```{r global_options, include=FALSE}
+knitr::opts_chunk$set(echo=FALSE, warning=FALSE, message=FALSE, cache = TRUE)
+```
+Expected inputs: .tif files (DSM and DTM); .geojson file
+Expected outputs: .csv file
+```{r}
+# packages
+install.packages("terra", lib = "C:/Users/RachelSteiner/Documents/R packages")
+install.packages("sf", lib = "C:/Users/RachelSteiner/Documents/R packages")
+install.packages("writexl", lib = "C:/Users/RachelSteiner/Documents/R packages")
+```
+```{r}
+# libraries
+library("terra", lib.loc = "C:/Users/RachelSteiner/Documents/R packages")
+library("sf", lib.loc = "C:/Users/RachelSteiner/Documents/R packages")
+library("writexl", lib.loc = "C:/Users/RachelSteiner/Documents/R packages")
+```
+```{r}
+# Define GeoTIFF names -- change as needed
+filepath1_1 = '07_01_25_DSM.tif'
+filepath1_2 = '07_01_25_DTM.tif'
+filepath2_2 = '07_01_25_DTM_resampled.tif'
+filepath3_1 = '07_01_25_canopyHeight.tif'
+```
+```{r}
+# Load original DSM and DTM files
+DSM <- rast(filepath1_1)
+DTM <- rast(filepath1_2)
+```
+```{r}
+# Check resolution
+resDSM <- res(DSM)
+resDTM <- res(DTM)
+```
+```{r}
+DTM_out <- resample(DTM, DSM)  # Resample DTM to match DSM resolution
+writeRaster(DTM_out, filepath2_2, overwrite = TRUE)
+```
+```{r}
+# Raster calculator: Canopy Height Model = DSM - DTM
+Canopy_height_model <- DSM - DTM_out
+writeRaster(Canopy_height_model, filepath3_1, overwrite=TRUE)
+```
+```{r}
+# import shape files -- change as needed
+#shapepath1 = 'IFR_WOL-IN_FM_SY4.geojson'
+#shapepath1 = 'IFR_WOL-IN_S_ISED.geojson'
+shapepath1 = 'IFR_WOL-IN_FM_SCI-BASE.geojson'
+plots <- st_read(shapepath1)
+```
+```{r}
+# Crop canopy height model to specific plots
+plot_height <- terra::extract(Canopy_height_model, plots, fun=mean, na.rm=TRUE)
+```
+```{r}
+# Merge this data into shapefile with specific date and project (7/1/25, SY4)
+#plots$'07_01_25_SY4_canopyHeight' <- plot_height[,2]
+plots$'07_01_25_BASELINE_canopyHeight' <- plot_height[,2]
+#plots$'07_01_25_ISED_canopyHeight' <- plot_height[,2]
+```
+```{r}
+# Define excel names
+date = '07_01_25'
+project = 'Baseline'
+#project = 'SY4'
+#project = 'ISED'
+data = 'plantHeight'
+excelname1 = paste(date,"_",project,"_",data,".xlsx")
+# excelpath1 = paste("C:/Users/RachelSteiner/Documents/uav-lidar/",excelname1)
+```
+```{r}
+# Write new shapefile to excel
+dataframe <- st_drop_geometry(plots)
+write_xlsx(dataframe, excelname1)
+```
+
+```{r ref.label=knitr::all_labels(), echo = T, eval = F}
+```

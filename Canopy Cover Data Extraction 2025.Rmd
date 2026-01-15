@@ -1,0 +1,134 @@
+---
+title: "Canopy Cover Data Extraction 2025"
+author: "Rachel Steiner"
+date: "2025-11-19"
+output: html_document
+---
+```{r global_options, include=FALSE}
+knitr::opts_chunk$set(echo=FALSE, warning=FALSE, message=FALSE, cache = TRUE)
+```
+```{r}
+# Install FIELDimageR from https://github.com/OpenDroneMap/FIELDimageR
+# You may need other packages first:
+install.packages(c('terra','mapview','sf','stars','caret','mapedit','devtools',
+                   "dplyr","fields","leafem","leafsync","lwgeom","BiocManager",
+                   "git2r","exactextractr"))
+BiocManager::install("EBImage")
+
+# FIELDimageR:
+devtools::install_github("OpenDroneMap/FIELDimageR")
+devtools::install_github("filipematias23/FIELDimageR.Extra")
+```
+```{r}
+# Install more packages
+install.packages("grid", lib = "C:/Users/RachelSteiner/Documents/R packages")
+install.packages("tiff", lib = "C:/Users/RachelSteiner/Documents/R packages")
+install.packages("exactextractr", lib = "C:/Users/RachelSteiner/Documents/R packages")
+install.packages("writexl", lib = "C:/Users/RachelSteiner/Documents/R packages")
+```
+```{r}
+# Load libraries
+library(FIELDimageR)
+library(FIELDimageR.Extra)
+library(raster)
+library(terra)
+library(mapview)
+library(sf)
+library(stars)
+library(grid)
+library(tiff)
+library(exactextractr)
+library(writexl)
+```
+```{r}
+# Load TIFF file
+# Change name as needed
+tif_name <- "07_02_25_RGB.tif"
+ortho <- rast(tif_name)
+```
+```{r}
+# Load shape file
+# Change name as needed
+#shape_name = 'IFR_WOL-IN_FM_SY4.geojson'
+#shape_name = 'IFR_WOL-IN_S_ISED.geojson'
+shape_name = 'IFR_WOL-IN_FM_SCI-BASE.geojson'
+shape_load <- st_read(shape_name)
+```
+
+```{r}
+# crop tiff file to plot boundaries
+ortho_cropped <- crop(ortho,shape_load)
+```
+```{r}
+# mask cropped tiff file (remove soil)
+ortho_mask <- fieldMask(ortho_cropped, Red = 1, Green = 2, Blue = 3, index = "HUE")
+
+```
+```{r}
+# View images
+ortho_maskRGB <- ortho_mask[[1]]
+```
+```{r}
+# Define tiff names
+date = '07_02_25'
+#project = 'SY4'
+#project = 'ISED'
+project = 'Baseline'
+data = 'canopyCoverage'
+tiffname1 = paste(date,"_",project,"_",data,"_","RGB.tif")
+```
+```{r}
+# Save images to view
+writeRaster(ortho_maskRGB, tiffname1,overwrite = TRUE)
+```
+```{r}
+# evaluate the canopy
+count_nonNA <- function(x,na.rm = TRUE) {
+  length(x[!is.na(x)])
+}
+
+nonNA_counts <- terra::extract(ortho_maskRGB, shape_load, fun=count_nonNA, na.rm = TRUE)
+nonNA_counts <- nonNA_counts$Red
+shape_load$nonNA_count <- nonNA_counts
+```
+```{r}
+# evaluate the soil
+count_na_func <- function(x, coverage_fraction) {
+  # Count the number of NA values in the vector of values
+  num_na <- sum(is.na(x))
+  # Return the count of NA values. The exactextractr documentation indicates
+  # that NA values are ignored in the standard summary functions, so we
+  # need a custom function to count them.
+  return(num_na)
+}
+na_counts <- exact_extract(ortho_maskRGB, shape_load, fun = count_na_func)
+
+# 5. Add the results to your polygon data frame
+# Assuming your_polygons is an sf object with an ID column
+# exact_extract returns a named list where names correspond to polygon IDs
+# You can combine these results into a new column in your polygon's attribute table
+```
+```{r}
+# Calculate canopy coverage
+total_pixels <- na_counts + nonNA_counts
+shape_load$total_count <- total_pixels
+canopy_cover <- (nonNA_counts/total_pixels)*100
+shape_load$canopyCover <- canopy_cover
+```
+```{r}
+# Define excel names
+date = '07_02_25'
+#project = 'SY4'
+#project = 'ISED'
+project = 'Baseline'
+data = 'canopyCover'
+excelname1 = paste(date,"_",project,"_",data,".xlsx")
+# excelpath1 = paste("C:/Users/RachelSteiner/Documents/uav-lidar/",excelname1)
+```
+```{r}
+# Write new shapefile to excel
+dataframe <- st_drop_geometry(shape_load)
+write_xlsx(dataframe, excelname1)
+```
+```{r ref.label=knitr::all_labels(), echo = T, eval = F}
+```
